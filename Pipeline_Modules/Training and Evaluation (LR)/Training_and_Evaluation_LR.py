@@ -1,3 +1,4 @@
+import joblib
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
@@ -167,3 +168,10 @@ importance_df = importance_df.drop(columns=['Absolute_Weight']).reset_index(drop
 
 print("Top 10 Most Impactful Features")
 print(importance_df.head(10))
+
+# Exporting the model using joblib
+
+joblib.dump(model, 'solar_model_lr.pkl')
+print("Model saved successfully as 'solar_model_lr.pkl'")
+
+
