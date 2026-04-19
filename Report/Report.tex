@@ -19,7 +19,6 @@
 \usepackage{fancyhdr}
 \usepackage{titlesec}
 \usepackage{xcolor}
-\usepackage{listings}
 \usepackage{url}
 \usepackage{tikz}
 \usepackage{multirow}
@@ -31,7 +30,6 @@
 \definecolor{solaramber}{RGB}{180, 100, 20}
 \definecolor{solargray}{RGB}{80, 80, 80}
 \definecolor{lightgray}{RGB}{245, 245, 245}
-\definecolor{codebg}{RGB}{248, 248, 248}
 
 % Section formatting
 \titleformat{\section}{\large\bfseries\color{solarblue}}{}{0em}{\thesection\quad}[\titlerule]
@@ -53,24 +51,6 @@
 \fancyhead[R]{\small\textit{Solar Energy Generation Prediction}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
-
-% Code listing style
-\lstset{
-    basicstyle=\ttfamily\small,
-    backgroundcolor=\color{codebg},
-    frame=single,
-    rulecolor=\color{solarblue!30},
-    breaklines=true,
-    breakatwhitespace=false,
-    columns=flexible,
-    keepspaces=true,
-    showspaces=false,
-    showstringspaces=false,
-    showtabs=false,
-    keywordstyle=\color{solarblue}\bfseries,
-    commentstyle=\color{solargray}\itshape,
-    stringstyle=\color{solaramber}
-}
 
 % Spacing
 \onehalfspacing
@@ -358,25 +338,10 @@ The dataset was split into 80\% training and 20\% testing subsets using \texttt{
 
 A standard Ordinary Least Squares (OLS) regression model. It assumes a linear relationship between the features and the target variable. This model serves as a baseline due to its simplicity and interpretability.
 
-\begin{lstlisting}[language=Python]
-lr_model = LinearRegression()
-lr_model.fit(X_train, y_train)
-\end{lstlisting}
-
 \clearpage
 \subsection{Random Forest Regressor}
 
 An ensemble method that fits multiple decision trees on bootstrapped subsets of the data and averages their predictions. It captures non-linear relationships and feature interactions that linear regression cannot.
-
-\begin{lstlisting}[language=Python]
-rfr_model = RandomForestRegressor(
-    n_estimators=100,
-    random_state=67,
-    n_jobs=-1,
-    max_depth=12
-)
-rfr_model.fit(X_train, y_train)
-\end{lstlisting}
 
 \begin{table}[H]
     \centering
@@ -609,24 +574,32 @@ Figure~\ref{fig:advisor} shows the four-node pipeline and the state fields produ
 \clearpage
 \subsection{GridAdvisorState Schema}
 
-The complete shared state type is defined as:
+The complete shared state is defined as a \texttt{TypedDict} in \texttt{Agent\_Pipeline/state.py}. Table~\ref{tab:state} lists all fields and their roles.
 
-\begin{lstlisting}[language=Python]
-class GridAdvisorState(TypedDict):
-    country: str
-    capacity_kw: float
-    model_name: str
-    forecast_date: str
-    weather_forecast: list      # raw Open-Meteo 24h response
-    cf_value: float             # peak CF from hourly profile
-    hourly_profile: list        # 24 CF values (one per hour)
-    monthly_profile: list       # 12 monthly CFs at peak hour conditions
-    risk_summary: dict          # variability_score, low_hours, ramp_events
-    risk_flags: list            # plain-English risk descriptions
-    retrieved_chunks: list      # top-4 RAG chunks with source labels
-    final_recommendations: dict # LLM JSON output
-    error: Optional[str]
-\end{lstlisting}
+\begin{table}[H]
+    \centering
+    \caption{GridAdvisorState fields}
+    \label{tab:state}
+    \begin{tabularx}{\textwidth}{llX}
+        \toprule
+        \textbf{Field} & \textbf{Type} & \textbf{Purpose} \\
+        \midrule
+        \texttt{country} & str & ISO 3166-1 alpha-2 country code \\
+        \texttt{capacity\_kw} & float & Installed solar capacity in kilowatts \\
+        \texttt{model\_name} & str & Model selector (Random Forest) \\
+        \texttt{forecast\_date} & str & Target forecast date string \\
+        \texttt{weather\_forecast} & list & Raw 24-hour Open-Meteo response \\
+        \texttt{cf\_value} & float & Peak capacity factor from hourly profile \\
+        \texttt{hourly\_profile} & list & 24 capacity factor values, one per hour \\
+        \texttt{monthly\_profile} & list & 12 monthly CFs at peak hour conditions \\
+        \texttt{risk\_summary} & dict & Variability score, low hours, ramp events \\
+        \texttt{risk\_flags} & list & Plain-English risk descriptions \\
+        \texttt{retrieved\_chunks} & list & Top-4 RAG chunks with source labels \\
+        \texttt{final\_recommendations} & dict & Structured LLM JSON output \\
+        \texttt{error} & Optional[str] & Exception detail if any node fails \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 % Section 7b
 \newpage
@@ -635,23 +608,7 @@ class GridAdvisorState(TypedDict):
 
 \subsection{forecast\_node: Open-Meteo Integration}
 
-The forecast node fetches real hourly weather for the selected country from the Open-Meteo API, a free and open meteorological data service requiring no API key. The request targets three parameters: \texttt{shortwave\_radiation} (W/m\textsuperscript{2}), \texttt{temperature\_2m} (\textdegree C), and \texttt{wind\_speed\_10m} (m/s at 10\,m height, reported in m/s via the \texttt{wind\_speed\_unit=ms} parameter). The request format is:
-
-\begin{lstlisting}[language=Python]
-url = (
-    f"https://api.open-meteo.com/v1/forecast"
-    f"?latitude={lat}&longitude={lon}"
-    f"&hourly=shortwave_radiation,temperature_2m,wind_speed_10m"
-    f"&wind_speed_unit=ms&forecast_days=16&timezone=auto"
-)
-response = requests.get(url, timeout=15)
-hourly = response.json()["hourly"]
-# Slice to the requested forecast day (day_offset * 24 hours into the response)
-start = day_offset * 24
-irr = hourly["shortwave_radiation"][start:start+24]
-tmp = hourly["temperature_2m"][start:start+24]
-wnd = hourly["wind_speed_10m"][start:start+24]
-\end{lstlisting}
+The forecast node fetches real hourly weather for the selected country from the Open-Meteo API, a free and open meteorological data service requiring no API key. The request targets three parameters: \texttt{shortwave\_radiation} (W/m\textsuperscript{2}), \texttt{temperature\_2m} (\textdegree C), and \texttt{wind\_speed\_10m} (m/s at 10\,m height, reported in m/s via the \texttt{wind\_speed\_unit=ms} parameter). The full HTTP request construction and response parsing logic is implemented in \texttt{Agent\_Pipeline/weather/fetcher.py}.
 
 The API is called with \texttt{forecast\_days=16} to support the full 1--15 day forecast range exposed in the UI. The target day is extracted by slicing the response at \texttt{day\_offset * 24} (e.g.\ \texttt{day\_offset=1} yields hours 24--47, i.e.\ tomorrow). Country coordinates are taken from a hardcoded centroid dictionary (\texttt{COUNTRY\_COORDS}, 29 entries) that mirrors the spatial reference used during training. After fetching, the node iterates over all 24 hours and calls \texttt{predict\_capacity\_factor()} once per hour. The result is a list of 24 floats written to \texttt{hourly\_profile}, with the maximum value written to \texttt{cf\_value}.
 
@@ -692,49 +649,7 @@ A ramp event is detected when the absolute hour-on-hour change in capacity facto
     |\text{CF}_h - \text{CF}_{h-1}| > 0.12
 \end{equation}
 
-The 0.12 threshold corresponds to a 12 percentage-point change in one hour, which for a 1\,MW system represents a 120\,kW ramp. Three plain-English risk flags are emitted depending on what is detected: a high-variability window flag (if any ramp events exist), a minimal-generation flag (if any low hours exist), and a low-variability flag (if $V < 0.05$, indicating a stable but potentially low-output day). These flags are passed as the query seed to the RAG retrieval node.
-
-\clearpage
-\begin{lstlisting}[language=Python]
-def risk_analysis_node(state: GridAdvisorState) -> dict:
-    profile = state["hourly_profile"]
-
-    if not profile:
-        return {
-            "risk_summary": {"variability_score": 0.0,
-                             "low_hours": [], "ramp_events": []},
-            "risk_flags": ["No hourly profile available -- risk analysis skipped."],
-        }
-
-    _max_cf = max(profile)
-    peak_cf = _max_cf if _max_cf > 0 else 1.0
-    ramp_rates = [abs(profile[h] - profile[h - 1]) for h in range(1, 24)]
-    variability_score = round(sum(ramp_rates) / (23 * peak_cf), 4)
-
-    low_threshold = _max_cf * 0.10
-    low_hours = [h for h, cf in enumerate(profile) if cf < low_threshold]
-    ramp_events = [h for h in range(1, 24)
-                   if abs(profile[h] - profile[h - 1]) > 0.12]
-
-    risk_flags = []
-    if ramp_events:
-        risk_flags.append(
-            f"High variability window: hours {ramp_events[0]}-{ramp_events[-1]}")
-    if low_hours:
-        risk_flags.append(
-            f"Minimal generation risk: {len(low_hours)} hours below 5% capacity")
-    if variability_score < 0.05:
-        risk_flags.append("Low variability day - stable but low output expected")
-
-    return {
-        "risk_summary": {
-            "variability_score": variability_score,
-            "low_hours": low_hours,
-            "ramp_events": ramp_events,
-        },
-        "risk_flags": risk_flags,
-    }
-\end{lstlisting}
+The 0.12 threshold corresponds to a 12 percentage-point change in one hour, which for a 1\,MW system represents a 120\,kW ramp. Three plain-English risk flags are emitted depending on what is detected: a high-variability window flag (if any ramp events exist), a minimal-generation flag (if any low hours exist), and a low-variability flag (if $V < 0.05$, indicating a stable but potentially low-output day). These flags are passed as the query seed to the RAG retrieval node. The full implementation is in \texttt{Agent\_Pipeline/2\_risk/node.py}.
 
 % Section 7c
 \addtocontents{toc}{\protect\newpage}
@@ -771,32 +686,11 @@ The knowledge base consists of four plain-text documents, each approximately 400
 
 At application startup, the knowledge base documents are split into chunks using LangChain's \texttt{RecursiveCharacterTextSplitter} with \texttt{chunk\_size=300} and \texttt{chunk\_overlap=30}. The overlap ensures that a sentence split across a chunk boundary is not lost: both neighbouring chunks contain the overlapping text, so a semantic query covering that sentence can retrieve at least one complete chunk. Without overlap, boundary sentences are systematically underrepresented in retrieval.
 
-Chunks are embedded using \texttt{sentence-transformers/all-MiniLM-L6-v2}, a lightweight but effective transformer model that produces 384-dimensional dense vectors. The model runs locally; no API call or API key is required. All embeddings and the inverted index are held in an in-memory ChromaDB collection, built once and cached via \texttt{@st.cache\_resource}.
-
-\begin{lstlisting}[language=Python]
-def build_vector_store(kb_path: str) -> None:
-    loader = DirectoryLoader(kb_path, glob="*.txt", loader_cls=TextLoader)
-    docs = loader.load()
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=300,
-        chunk_overlap=30,
-        separators=["\n\n", "\n", ". ", " "],
-    )
-    chunks = splitter.split_documents(docs)
-    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-    _vector_store = Chroma.from_documents(chunks, embeddings)
-\end{lstlisting}
+Chunks are embedded using \texttt{sentence-transformers/all-MiniLM-L6-v2}, a lightweight but effective transformer model that produces 384-dimensional dense vectors. The model runs locally; no API call or API key is required. All embeddings and the inverted index are held in an in-memory ChromaDB collection, built once and cached via \texttt{@st.cache\_resource}. The full build and retrieval logic is implemented in \texttt{Agent\_Pipeline/3\_rag/store.py}.
 
 \subsection{Similarity Search and Query Construction}
 
-At inference time, the query is constructed from the pipeline state as:
-
-\begin{lstlisting}[language=Python]
-month_name = _MONTH_NAMES[datetime.date.today().month - 1]
-flags_snippet = " ".join(state["risk_flags"][:2])
-query = f"{state['country']} {month_name} solar grid {flags_snippet}"
-chunks = retrieve_chunks(query, k=4)
-\end{lstlisting}
+At inference time, the query is constructed by concatenating the country code, the current calendar month name, the literal string \texttt{"solar grid"}, and the first two risk flags from state. This string is embedded and passed to ChromaDB for similarity search.
 
 ChromaDB computes cosine similarity between the query embedding and all stored chunk embeddings, returning the four nearest neighbours. Each retrieved chunk has its source document name prepended (e.g.\ \texttt{[Solar Variability \& Grid Stability]: ...}) using a label map keyed by filename stem, providing transparent provenance. The four labelled chunks are written to \texttt{state["retrieved\_chunks"]} for consumption by the recommendation node.
 
@@ -809,76 +703,31 @@ The query embeds the country code, the current calendar month, and the first \te
 
 \subsection{OpenRouter and LangChain Adapter}
 
-The recommendation node uses OpenRouter as its LLM provider. OpenRouter is an API aggregator that routes requests to open-source and proprietary models through a single OpenAI-compatible endpoint. The free tier routes to the LLaMA~3 family (Meta), providing capable instruction-following at zero cost. Using LangChain's \texttt{ChatOpenAI} adapter with a custom \texttt{base\_url} means the node is model-agnostic: swapping to GPT-4o, Claude~3, or any other OpenRouter-supported model requires changing one configuration string.
-
-\begin{lstlisting}[language=Python]
-llm = ChatOpenAI(
-    model="openrouter/free",
-    temperature=0.2,
-    openai_api_key=os.environ.get("OPENROUTER_API_KEY"),
-    openai_api_base="https://openrouter.ai/api/v1",
-)
-\end{lstlisting}
+The recommendation node uses OpenRouter as its LLM provider. OpenRouter is an API aggregator that routes requests to open-source and proprietary models through a single OpenAI-compatible endpoint. The free tier routes to the LLaMA~3 family (Meta), providing capable instruction-following at zero cost. Using LangChain's \texttt{ChatOpenAI} adapter with a custom \texttt{base\_url} means the node is model-agnostic: swapping to GPT-4o, Claude~3, or any other OpenRouter-supported model requires changing one configuration string. The model is initialised with \texttt{model="openrouter/free"}, \texttt{temperature=0.2}, and the OpenRouter base URL.
 
 The model identifier \texttt{"openrouter/free"} instructs OpenRouter to route the request to whichever capable open-source model is available on its free tier at inference time (typically a LLaMA~3 variant). Temperature 0.2 is chosen deliberately: low enough to produce consistent, structured JSON outputs across repeated runs, but not zero (which can cause the model to repeat patterns rigidly when risk profiles are similar across countries).
 
+\clearpage
 \subsection{System Prompt Design}
 
-The system prompt enforces three constraints simultaneously: output format (JSON schema), audience (grid operator), and domain boundaries (no consumer-facing language, no nighttime risk flagging). Key excerpts:
+The system prompt enforces three constraints simultaneously: output format (JSON schema), audience (grid operator), and domain boundaries (no consumer-facing language, no nighttime risk flagging). The full prompt is defined in \texttt{Agent\_Pipeline/4\_recommendations/node.py}. The enforced output schema contains five top-level keys, described in Table~\ref{tab:llmschema}.
 
-\begin{lstlisting}[language=Python]
-_SYSTEM_PROMPT = """You are a grid integration advisor for European solar energy systems.
-Your audience is grid operators, TSO/DSO planners, and energy system managers
--- not consumers.
-Respond ONLY with valid JSON - no markdown, no code blocks, no extra text.
-
-Output must match this exact structure exactly:
-{
-  "forecast_summary": "2-3 sentence operational summary for grid operators",
-  "risk_periods": [
-    {"period": "string", "start_hour": 0, "end_hour": 3,
-     "risk": "string", "severity": "high|medium|low"}
-  ],
-  "strategies": [
-    {"title": "string", "description": "string",
-     "category": "grid_balancing|storage|demand_response|market",
-     "source": "retrieved|general"}
-  ],
-  "references": ["cited source from retrieved guidelines"],
-  "responsible_ai_note": "string"
-}
-
-FORECAST SUMMARY rules:
-- Compute peak power as: Installed Capacity (kW) x Peak CF.
-  Use this exact kW value -- do not estimate or round differently.
-- State generation window hours, peak kW output, and variability level.
-
-RISK PERIOD rules:
-- Always flag the evening ramp-down when peak CF > 0.05. Find the exact
-  hour output starts declining after the daily peak; set start_hour there,
-  end_hour where CF nears zero.
-- NEVER flag nighttime (20:00-06:00) or morning ramp-up (06:00-13:00).
-- start_hour must be less than end_hour. Max 5-hour window.
-- severity: high = variability_score > 0.25 or mid-day CF drop >30%;
-  medium = rapid evening ramp-down; low = minor fluctuation.
-- For variability_score < 0.10: only the evening ramp-down at medium severity.
-
-STRATEGY rules -- grid operator / TSO level ONLY:
-- Priority: (1) Reserve activation & grid balancing, (2) BESS dispatch,
-  (3) Curtailment vs storage trade-offs, (4) Intraday market participation.
-- Reference: PICASSO aFRR, MARI mFRR, SIDC intraday trading,
-  ENTSO-E balancing platforms, SNSP limits, FCR/FFR procurement.
-- category: "grid_balancing" for reserve/frequency, "storage" for BESS,
-  "demand_response" for load management, "market" for trading.
-- Do NOT recommend consumer-level actions (EV scheduling, pre-cooling).
-
-REFERENCES rules:
-- List 2-4 specific sources cited in your strategies.
-- Only cite sources present in the retrieved guidelines.
-
-Base all strategies on the retrieved grid management guidelines.
-Mark source "retrieved" if from guidelines, "general" if from general knowledge."""
-\end{lstlisting}
+\begin{table}[H]
+    \centering
+    \caption{LLM JSON output schema}
+    \label{tab:llmschema}
+    \begin{tabularx}{\textwidth}{llX}
+        \toprule
+        \textbf{Key} & \textbf{Type} & \textbf{Description} \\
+        \midrule
+        \texttt{forecast\_summary} & string & 2--3 sentence operational summary for grid operators \\
+        \texttt{risk\_periods} & array & Objects with \texttt{period}, \texttt{start\_hour}, \texttt{end\_hour}, \texttt{risk}, and \texttt{severity} (high/medium/low) \\
+        \texttt{strategies} & array & Objects with \texttt{title}, \texttt{description}, \texttt{category} (grid\_balancing / storage / demand\_response / market), and \texttt{source} (retrieved / general) \\
+        \texttt{references} & array & Source citations drawn from the retrieved knowledge base chunks \\
+        \texttt{responsible\_ai\_note} & string & Uncertainty acknowledgement for operational use \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 The schema-first approach is more reliable than asking the model to ``format the output as JSON'' in natural language, because it eliminates ambiguity about key names, array structures, and value types. The rule about nighttime risk periods prevents a common LLM error: flagging hours 0--5 as ``low generation risk'' when low generation at night is expected and operationally irrelevant.
 
@@ -927,6 +776,7 @@ The following describes a representative pipeline execution to illustrate the en
 
 A variability score of 0.0874 indicates a relatively stable generation day. The Open-Meteo forecast for Estonia on this date showed steady irradiance from 07:00 to 14:00, followed by a gradual decline rather than an abrupt ramp. No ramp events exceeding the 0.12 threshold were detected. Estimated daily output (563.1\,kWh) is computed as $\sum_{h=0}^{23} \text{CF}_h \times \text{capacity\_kw}$, i.e.\ the integral of the hourly generation curve scaled by installed capacity. Active Solar Hours (11) equals $24 - |\{h : \text{CF}_h < 0.10 \times \text{CF}_{\max}\}|$, giving 13 sub-threshold hours and 11 meaningful generation hours for this April day in Estonia.
 
+\clearpage
 \subsubsection{Risk Analysis Output}
 
 The risk node identified one medium-severity risk period: an \textbf{evening ramp-down between 14:00 and 18:00}, where the capacity factor declines from 0.53 to 0.09 over four hours. This corresponds to a $\sim$70\,kW output reduction in the system's frame. The risk flags passed to the RAG query were:
