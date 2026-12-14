@@ -4,7 +4,6 @@ import os
 import sys as _sys
 import importlib.util as _ilu
 import datetime as _dt
-import threading
 import plotly.graph_objects as go
 from utils import COUNTRIES, PLOT_LAYOUT, AMBER
 
@@ -27,10 +26,6 @@ def get_agent_graph():
     _store_mod.build_vector_store(os.path.join(_AP, "knowledge_base"))
     from graph import build_graph
     return build_graph()
-
-
-# Pre-warm the graph in background so it's ready when the user clicks Run
-threading.Thread(target=get_agent_graph, daemon=True).start()
 
 
 def render():
