@@ -2,8 +2,6 @@
 
 An end-to-end machine learning and agentic AI system that forecasts hourly solar energy output across 29 European countries. The pipeline fuses 15 years of solar capacity factor data from the European Commission's EMHIRES dataset with hourly meteorological observations from NASA's POWER API, trains two regression models, and serves predictions through an interactive web application with an AI-powered grid advisory layer.
 
-> **Live Demo:** [huggingface.co/spaces/priyanshutomar2024/SolarIntel](https://huggingface.co/spaces/priyanshutomar2024/SolarIntel)
-
 ---
 
 ## Highlights
@@ -52,7 +50,7 @@ If you are new to this project, start with the **Walkthrough** folder. It contai
 ## Repository Structure
 
 ```
-EMHIRES-NASA-SolarPrediction/
+emhires-nasa-solar-prediction/
 ├── Agent_Pipeline/           # Agentic AI layer (Milestone 2)
 ├── Walkthrough/              # Start here - full documented walkthrough
 ├── Pipeline_Modules/         # Modular per-stage scripts
